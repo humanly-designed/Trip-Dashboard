@@ -1,0 +1,1159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quvia · Trip Dashboard</title>
+<meta name="claude:search" content="A trip dashboard for flights, with a map of routes, charts and a sortable trips table. Users filter, search and inspect trip details. Styled as a clean product analytics dashboard.">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=Poppins:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+/* ============================================================
+   Qubo DS tokens (light mode) — names mirror qubo-ds/tokens.json
+   ============================================================ */
+:root{
+  --background-canvas:#f8fafc;
+  --background-surface:#ffffff;
+  --background-on-surface:#f2f3f3;
+  --background-hover:#edeef0;
+  --background-selected:#d0dfff;
+  --background-subtle:#e3e6e9;
+  --background-interactive:#e9effc;
+  --background-brand-muted:#f7f9ff;
+  --background-secondary:#edf3f9;
+  --background-negative:#fdd5d1;
+  --background-warning:#fff6cc;
+  --border-faint:#e2ebf4;
+  --border-subtle:#e2ebf4;
+  --border-default:#d4e0ec;
+  --border-strong:#c5d3e1;
+  --border-interactive:#3b6eed;
+  --text-primary:#323c46;
+  --text-secondary:#515b65;
+  --text-subtle:#98a9bb;
+  --text-interactive:#315fd2;
+  --text-negative:#b42318;
+  --text-inverse:#fbfcfd;
+  --icon-primary:#323c46;
+  --interactive-primary:#3b6eed;
+  --focus-default:#3b6eed;
+  --status-positive:#2f826a;
+  --status-warning:#8a650d;
+  --status-negative:#b42318;
+  --status-informational:#3b6eed;
+  --status-offline:#98a9bb;
+  /* Chart */
+  --chart-status-a:#86af7f;
+  --chart-status-c:#eeb353;
+  --chart-status-f:#ff5858;
+  --chart-yellow-subtle:#f5c542;
+  --chart-gray-subtle:#7b868a;
+  --chart-gray-muted:#f1f5f9;
+  --chart-teal-subtle:#7fcdd5;
+  --chart-purple-default:#8e4ec6;
+  --chart-orange-subtle:#faa88a;
+  --chart-indigo-subtle:#6366f1;
+  /* Trip grade (chart/trip-grade/*) */
+  --chart-trip-grade-a:#2e9e5b;
+  --chart-trip-grade-b:#7cc46a;
+  --chart-trip-grade-c:#f2c94c;
+  --chart-trip-grade-d:#f2994a;
+  --chart-trip-grade-f:#ff5858;
+  /* Spacing */
+  --gap-2:2px; --gap-4:4px; --gap-6:6px; --gap-8:8px; --gap-12:12px; --gap-16:16px; --gap-24:24px; --gap-32:32px;
+  /* Radius */
+  --radius-2xsm:4px; --radius-xsm:8px; --radius-sm:12px; --radius-full:9999px;
+  /* Effects */
+  --shadow-lg:0 2px 3px 0 #0000000a;
+  --shadow-xlg:0 2px 8px 0 #0000000d;
+  --shadow-2xlg:0 4px 16px 0 #0000000f;
+  /* Layout */
+  --header-h:64px;
+  --sidebar-w:204px;
+}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{background:var(--background-canvas);color:var(--text-primary);font-family:"Poppins",sans-serif;font-size:14px;line-height:22px;-webkit-font-smoothing:antialiased}
+button,input{font:inherit;color:inherit}
+button{background:none;border:0;padding:0;cursor:pointer}
+img{display:block;flex:none}
+:focus-visible{outline:2px solid var(--focus-default);outline-offset:2px}
+.visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* ---------- Icon button (Gray, sm 24) / (Ghost, md 32) ---------- */
+.icon-btn{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:var(--radius-full);background:var(--background-on-surface)}
+.icon-btn:hover{background:var(--background-hover)}
+.icon-btn-ghost{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:var(--radius-2xsm)}
+.icon-btn-ghost:hover,.icon-btn-ghost[aria-expanded="true"]{background:var(--background-hover)}
+.icon-btn-ghost img{transition:transform .15s ease}
+
+/* ---------- Header - Default/Default ---------- */
+.header{position:fixed;inset:0 0 auto 0;height:var(--header-h);z-index:1000;background:var(--background-surface);box-shadow:var(--shadow-xlg);
+  display:flex;align-items:center;gap:var(--gap-16);padding:var(--gap-16) var(--gap-32)}
+.header-left{display:flex;align-items:center;gap:var(--gap-24)}
+.header-right{margin-left:auto;display:flex;align-items:center;gap:var(--gap-16)}
+.brand{display:flex;align-items:center;gap:6.5px;height:32px;text-decoration:none}
+.search{display:flex;align-items:center;gap:var(--gap-8);width:256px;height:32px;padding:var(--gap-4) var(--gap-8) var(--gap-4) var(--gap-12);
+  background:var(--background-surface);border:1px solid var(--border-subtle);border-radius:var(--radius-xsm)}
+.search:focus-within{border-color:var(--border-interactive)}
+.search input{flex:1;min-width:0;border:0;outline:0;background:transparent;font-size:14px;line-height:22px}
+.search input::placeholder{color:var(--text-secondary);opacity:1}
+.menu-user{display:flex;align-items:center;gap:var(--gap-2);padding:var(--gap-4) var(--gap-6);border-radius:var(--radius-full);background:var(--background-on-surface)}
+.menu-user:hover{background:var(--background-hover)}
+.hdr-clock{display:flex;align-items:center;gap:var(--gap-8);font-weight:500;white-space:nowrap;font-variant-numeric:tabular-nums}
+.hdr-clock .k{color:var(--text-secondary);font-weight:400}
+.avatar{display:flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:100px;background:var(--background-subtle)}
+
+/* ---------- Sidebar (Expanded, Default) ---------- */
+.sidebar{position:fixed;top:var(--header-h);left:0;bottom:0;width:var(--sidebar-w);z-index:900;background:var(--background-surface);box-shadow:var(--shadow-xlg);
+  display:flex;flex-direction:column;gap:var(--gap-16);padding:var(--gap-16);transition:width .2s ease}
+.nav-toggle{position:absolute;left:192px;top:40px;z-index:1;transition:left .2s ease}
+.nav-toggle img{transition:transform .2s ease}
+.sidebar-body{flex:1;min-height:0;display:flex;flex-direction:column;overflow:auto;width:172px}
+.nav-sections{display:flex;flex-direction:column;gap:var(--gap-8)}
+.nav-section-title{font-family:"Inter",sans-serif;font-size:12px;line-height:16px;letter-spacing:.96px;text-transform:uppercase;color:var(--text-secondary);padding:var(--gap-4) 0}
+.nav-items{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.nav-item{display:flex;align-items:center;gap:var(--gap-4);padding:var(--gap-6) var(--gap-8);border-radius:var(--radius-2xsm);color:var(--text-primary);text-decoration:none}
+.nav-item span.l{padding:0 var(--gap-4);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nav-item:hover{background:var(--background-hover)}
+.nav-item[aria-current="page"]{background:var(--background-selected)}
+.nav-item.with-icon{padding:var(--gap-8)}
+.divider{height:.5px;background:var(--border-faint);border-radius:var(--radius-full);margin:var(--gap-16) 0;flex:none}
+.nav-footer{margin-top:auto;padding:var(--gap-16);display:flex;flex-direction:column;align-items:center;gap:var(--gap-4);font-family:"Inter",sans-serif;text-align:center}
+.nav-footer .ver{font-size:10px;line-height:16px;color:var(--text-secondary)}
+.nav-footer .copy{font-size:11px;line-height:16px}
+.nav-footer a{color:inherit}
+body.nav-collapsed{--sidebar-w:68px}
+body.nav-collapsed .sidebar-body{display:none}
+body.nav-collapsed .nav-toggle{left:56px}
+body.nav-collapsed .nav-toggle img{transform:rotate(180deg)}
+
+/* Badge - Default (Fill + Outline, Yellow, sm) — used for "Beta" */
+.beta-badge{display:inline-flex;align-items:center;height:20px;padding:var(--gap-2) var(--gap-6);border:1px solid var(--chart-yellow-subtle);border-radius:var(--radius-2xsm);
+  background:var(--background-warning);font-family:"Inter",sans-serif;font-weight:500;font-size:11px;line-height:16px;color:var(--text-primary);flex:none}
+
+/* ---------- Main ---------- */
+.main{padding:calc(var(--header-h) + var(--gap-24)) var(--gap-24) var(--gap-32) calc(var(--sidebar-w) + var(--gap-24));
+  display:flex;flex-direction:column;gap:var(--gap-16);transition:padding .2s ease;min-width:0}
+
+/* Page title (Breadcrumb on, Leading icon on, Actions on) */
+.page-title{display:flex;flex-direction:column;gap:var(--gap-4)}
+.title-row{display:flex;align-items:center;gap:var(--gap-12);min-height:40px}
+.title-row h1{margin:0;font-weight:600;font-size:29px;line-height:36px;letter-spacing:-.29px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.title-icon{width:32px;height:32px;flex:none;display:flex;align-items:center;justify-content:center}
+.title-actions{margin-left:auto;display:flex;align-items:center;gap:var(--gap-8)}
+
+/* Select / Metrics */
+.anchor{position:relative}
+.select-metrics{display:flex;align-items:center;gap:var(--gap-8);height:32px;padding:0 var(--gap-12);border-radius:var(--radius-xsm);font-weight:500;color:var(--text-primary);white-space:nowrap}
+.select-metrics:hover{background:var(--background-hover)}
+.select-metrics[aria-expanded="true"]{background:var(--background-interactive);color:var(--text-interactive)}
+.count{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 var(--gap-4);border-radius:var(--radius-full);
+  background:var(--status-informational);color:var(--text-inverse);font-family:"Inter",sans-serif;font-size:11px;line-height:12px}
+
+/* Popover (generic) */
+.popover{position:absolute;top:calc(100% + var(--gap-8));left:0;z-index:1100;min-width:200px;display:none;flex-direction:column;padding:var(--gap-8);
+  background:var(--background-surface);border:1px solid var(--border-faint);border-radius:var(--radius-xsm);box-shadow:var(--shadow-2xlg)}
+.popover.align-right{left:auto;right:0}
+[aria-expanded="true"] + .popover{display:flex}
+.popover label,.popover .item{display:flex;align-items:center;gap:var(--gap-8);padding:var(--gap-6) var(--gap-8);border-radius:var(--radius-2xsm);
+  font-size:13px;line-height:20px;cursor:pointer;white-space:nowrap;text-align:left}
+.popover label:hover,.popover .item:hover{background:var(--background-hover)}
+.popover input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:var(--interactive-primary)}
+/* Popover / Metrics */
+.popover.metrics-pop{width:380px;padding:0}
+.metrics-pop .pop-head{padding:var(--gap-16) var(--gap-16) var(--gap-8)}
+.metrics-pop .pop-head b{display:block;font-weight:500;font-size:16px;line-height:24px}
+.metrics-pop .pop-head span{font-size:13px;line-height:20px;color:var(--text-secondary)}
+.metrics-pop .pop-list{max-height:320px;overflow:auto;padding:0 var(--gap-8) var(--gap-8);display:flex;flex-direction:column}
+.metrics-pop .pop-foot{display:flex;justify-content:space-between;align-items:center;padding:var(--gap-8) var(--gap-16);border-top:1px solid var(--border-faint)}
+.btn-ghost{height:24px;padding:0 var(--gap-8);border-radius:var(--radius-2xsm);font-weight:500;font-size:13px;line-height:20px;color:var(--text-interactive)}
+.btn-ghost:hover{background:var(--background-hover)}
+
+/* Card (surface) */
+.card{background:var(--background-surface);border-radius:var(--radius-sm);box-shadow:var(--shadow-lg);border:1px solid var(--border-faint)}
+
+/* Trip details — Value pair - Horizontal × n */
+.trip-info{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--gap-4) var(--gap-24);padding:var(--gap-16) var(--gap-24)}
+.vp{display:flex;gap:var(--gap-8);min-width:0;white-space:nowrap}
+.vp dt{color:var(--text-secondary)}
+.vp dd{margin:0;font-weight:500;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:1280px){.trip-info{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Filters / Bar */
+.filters-bar{display:flex;align-items:flex-start;gap:var(--gap-16);padding:var(--gap-12) var(--gap-16)}
+.filters-rows{flex:1;min-width:0;display:flex;flex-direction:column;gap:var(--gap-8)}
+.filters-content{display:flex;flex-wrap:wrap;align-items:center;gap:var(--gap-8) var(--gap-16);min-height:32px}
+.filters-content[hidden]{display:none}
+.filter{position:relative;display:flex;align-items:center;gap:var(--gap-4)}
+.filter-trigger{display:flex;align-items:center;gap:var(--gap-4);height:32px;padding:0 var(--gap-4) 0 var(--gap-8);border-radius:var(--radius-2xsm);font-weight:500;white-space:nowrap}
+.filter-trigger:hover{background:var(--background-hover)}
+.filter-trigger img{transition:transform .15s ease}
+.filter-trigger[aria-expanded="true"] img{transform:rotate(180deg)}
+.filter-tag{display:flex;align-items:center;gap:var(--gap-4);padding:var(--gap-2) var(--gap-4);border-radius:var(--radius-2xsm);background:var(--background-interactive);
+  font-family:"Inter",sans-serif;font-weight:500;font-size:11px;line-height:16px}
+.filter-tag[hidden]{display:none}
+.filter-tag button{display:flex}
+.clear-all{height:24px;padding:0 var(--gap-8);border-radius:var(--radius-2xsm);font-weight:500;font-size:13px;line-height:20px;color:var(--text-negative)}
+.clear-all:hover{background:var(--background-hover)}
+.clear-all[hidden]{display:none}
+#filters-more[aria-expanded="true"] img{transform:rotate(180deg)}
+
+/* Tab group (md) — Tab item */
+.tabs{display:flex;gap:var(--gap-8);overflow-x:auto;scrollbar-width:none;border-bottom:1px solid var(--border-faint)}
+.tabs::-webkit-scrollbar{display:none}
+.tab{position:relative;display:flex;align-items:center;gap:var(--gap-4);height:38px;padding:var(--gap-8);flex:none;
+  font-weight:500;color:var(--text-secondary);white-space:nowrap;border-radius:var(--radius-2xsm) var(--radius-2xsm) 0 0}
+.tab:hover{background:var(--background-hover)}
+.tab[aria-selected="true"]{color:var(--text-primary)}
+.tab[aria-selected="true"]::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;background:var(--border-interactive);border-radius:var(--radius-full)}
+.tab .beta-badge{height:18px;padding:0 var(--gap-4);font-size:10px}
+
+/* Cards metric (horizontal scroller) */
+.metric-strip{display:flex;gap:var(--gap-12);overflow-x:auto;padding:var(--gap-2) var(--gap-2) var(--gap-12);scroll-snap-type:x proximity}
+.metric-strip::-webkit-scrollbar{height:8px}
+.metric-strip::-webkit-scrollbar-track{background:var(--background-subtle);border-radius:var(--radius-full)}
+.metric-strip::-webkit-scrollbar-thumb{background:var(--status-offline);border-radius:var(--radius-full)}
+.metric-card{flex:none;width:216px;display:flex;flex-direction:column;gap:var(--gap-12);padding:var(--gap-16);text-align:left;scroll-snap-align:start;
+  background:var(--background-surface);border:1px solid var(--border-faint);border-radius:var(--radius-xsm);box-shadow:var(--shadow-lg)}
+.metric-card:hover{border-color:var(--border-default);background:var(--background-brand-muted)}
+.metric-card[aria-pressed="true"]{background:var(--background-interactive);border-color:var(--border-interactive)}
+.metric-card.all{width:72px;align-items:center;justify-content:center;font-weight:600;font-size:16px}
+.mc-title{font-weight:600;font-size:15px;line-height:22px;color:var(--text-primary)}
+.mc-rows{display:flex;flex-direction:column;gap:var(--gap-4)}
+.mc-row{display:flex;align-items:baseline;justify-content:space-between;gap:var(--gap-8);font-size:13px;line-height:20px}
+.mc-row span{color:var(--text-secondary);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mc-row b{font-weight:500;font-variant-numeric:tabular-nums;white-space:nowrap}
+.mc-row b.neg{color:var(--text-negative)}
+.mc-row i{display:inline-block;width:8px;height:8px;border-radius:var(--radius-full);margin-right:var(--gap-6);vertical-align:0}
+
+/* Card section — chart */
+.charts{display:flex;flex-direction:column;gap:var(--gap-16)}
+.chart-card{display:flex;flex-direction:column;gap:var(--gap-8);padding:var(--gap-16)}
+.card-header{display:flex;align-items:center;gap:var(--gap-8);min-height:32px}
+.card-header h2{margin:0;flex:1;text-align:center;font-weight:500;font-size:18px;line-height:24px;letter-spacing:-.18px}
+.card-header .spacer{width:72px;flex:none}
+.card-tools{display:flex;gap:var(--gap-8);flex:none;width:72px;justify-content:flex-end}
+.chart{height:340px;width:100%}
+/* Slider — Range (zoom) */
+.slider{position:relative;height:20px;margin:0 56px 0 64px;touch-action:none}
+.slider .track{position:absolute;left:0;right:0;top:6px;height:8px;border-radius:var(--radius-full);background:var(--background-subtle)}
+.slider .range{position:absolute;top:6px;height:8px;background:var(--background-selected);border-radius:var(--radius-full);cursor:grab}
+.slider .handle{position:absolute;top:0;width:20px;height:20px;margin-left:-10px;border-radius:var(--radius-full);background:var(--background-surface);
+  border:2px solid var(--border-interactive);box-shadow:var(--shadow-xlg);cursor:ew-resize}
+.slider .handle:focus-visible{outline:2px solid var(--focus-default);outline-offset:2px}
+/* Legend */
+.legend{display:flex;justify-content:center;flex-wrap:wrap;gap:var(--gap-8) var(--gap-24);padding-top:var(--gap-4)}
+.legend button{display:flex;align-items:center;gap:var(--gap-8);font-weight:500;font-size:13px;line-height:20px;padding:var(--gap-2) var(--gap-4);border-radius:var(--radius-2xsm)}
+.legend button:hover{background:var(--background-hover)}
+.legend button[aria-pressed="false"]{color:var(--text-subtle)}
+.legend button[aria-pressed="false"] i{background:var(--background-subtle) !important}
+.legend i{width:12px;height:12px;border-radius:var(--radius-full)}
+.legend i.line{height:3px;border-radius:var(--radius-full)}
+/* ECharts tooltip → Map/Popover look */
+.ds-tip{font-family:Poppins,sans-serif;font-size:13px;line-height:20px;color:var(--text-primary);min-width:180px}
+.ds-tip .t{font-weight:500;margin-bottom:var(--gap-4)}
+.ds-tip .r{display:flex;justify-content:space-between;gap:var(--gap-16)}
+.ds-tip .r span{display:flex;align-items:center;gap:var(--gap-6);color:var(--text-secondary)}
+.ds-tip .r span i{width:8px;height:8px;border-radius:var(--radius-full)}
+.ds-tip .r b{font-weight:500}
+
+/* Map card */
+.map-card{position:relative;height:600px;overflow:hidden;padding:0}
+#map{position:absolute;inset:0;background:var(--background-secondary)}
+.map-card:fullscreen{border-radius:0}
+/* Map/Control (Control base 32×32, radius none) */
+.map-ctrls{position:absolute;z-index:500;display:flex;flex-direction:column;gap:var(--gap-8)}
+.map-ctrls.left{top:var(--gap-16);left:var(--gap-16)}
+.map-ctrls.right{top:var(--gap-16);right:var(--gap-16)}
+.ctrl-group{display:flex;flex-direction:column;box-shadow:var(--shadow-xlg);border:1px solid var(--border-faint);background:var(--background-surface)}
+.ctrl-group + .ctrl-group{margin-top:0}
+.map-ctrl{width:32px;height:32px;display:flex;align-items:center;justify-content:center;background:var(--background-surface);color:var(--icon-primary)}
+.map-ctrl + .map-ctrl{border-top:1px solid var(--border-faint)}
+.map-ctrl:hover{background:var(--background-hover)}
+.map-ctrl[aria-pressed="true"]{background:var(--background-interactive);box-shadow:inset 0 0 0 1px var(--border-interactive)}
+.map-ctrl:disabled{color:var(--text-disabled,#bec8d2);cursor:default;background:var(--background-surface)}
+.map-ctrl svg{width:16px;height:16px;fill:currentColor}
+/* Map/Legend */
+.map-legend{position:absolute;left:var(--gap-16);bottom:var(--gap-16);z-index:500;display:flex;align-items:center;gap:var(--gap-16);height:32px;padding:0 var(--gap-8);
+  background:var(--background-surface);border:1px solid var(--border-subtle);border-radius:var(--radius-2xsm);box-shadow:var(--shadow-xlg);font-weight:500;font-size:13px;line-height:20px}
+.map-legend b{font-weight:500;color:var(--text-secondary)}
+.map-legend span{display:flex;align-items:center;gap:var(--gap-6);white-space:nowrap}
+.map-legend i{width:12px;height:12px;border-radius:var(--radius-full)}
+/* Map/Popover */
+.map-pop{position:absolute;z-index:600;width:280px;padding:var(--gap-16);background:var(--background-surface);border-radius:var(--radius-xsm);
+  box-shadow:0 2px 3px 0 #0000001a,var(--shadow-2xlg);pointer-events:none;display:none}
+.map-pop.pinned{pointer-events:auto}
+.map-pop .ph{text-align:center;font-weight:600;font-size:15px;line-height:22px}
+.map-pop .pt{text-align:center;font-size:13px;line-height:20px;color:var(--text-secondary);margin-bottom:var(--gap-8)}
+.map-pop .pr{display:flex;justify-content:space-between;gap:var(--gap-16);font-weight:500;font-size:13px;line-height:20px;padding:var(--gap-2) 0}
+.map-pop .pr b{font-weight:500}
+.map-pop .pr b.pos{color:var(--status-positive)}
+.map-pop .pr b.warn{color:var(--status-warning)}
+.map-pop .pr b.neg{color:var(--status-negative)}
+.map-pop .sec{margin:var(--gap-8) calc(-1 * var(--gap-16)) var(--gap-4);padding:var(--gap-4) var(--gap-16);background:var(--background-secondary);font-weight:500;font-size:13px;line-height:20px;text-align:center}
+.map-pop .x{position:absolute;top:var(--gap-8);right:var(--gap-8);display:none}
+.map-pop.pinned .x{display:inline-flex}
+/* Map markers */
+.mk-origin,.mk-plane{display:flex;align-items:center;justify-content:center}
+.mk-origin svg{width:28px;height:36px;filter:drop-shadow(0 2px 3px #0000002a)}
+.mk-plane img{width:32px;height:32px;filter:drop-shadow(0 1px 2px #ffffffcc)}
+.leaflet-container{font-family:Poppins,sans-serif}
+.leaflet-control-attribution{font-size:10px}
+
+/* Button — Hierarchy=Default, Appearance=Ghost, Size=md (link button) */
+.btn-link{display:inline-flex;align-items:center;gap:var(--gap-4);height:32px;padding:0 var(--gap-12);border-radius:var(--radius-xsm);
+  font-weight:500;font-size:14px;line-height:22px;color:var(--text-interactive);white-space:nowrap}
+.btn-link:hover{background:var(--background-interactive)}
+
+/* Side panel (Size=md, Footer actions off, Description on) */
+.sp-scrim{position:fixed;inset:0;z-index:1200;background:#000a1466;opacity:0;pointer-events:none;transition:opacity .2s ease}
+.side-panel{position:fixed;top:0;right:0;bottom:0;z-index:1201;width:712px;max-width:100vw;display:flex;flex-direction:column;background:var(--background-surface);
+  box-shadow:var(--shadow-2xlg);transform:translateX(100%);transition:transform .25s ease;visibility:hidden}
+body.sp-open .sp-scrim{opacity:1;pointer-events:auto}
+body.sp-open .side-panel{transform:none;visibility:visible}
+body.sp-open{overflow:hidden}
+.sp-head{display:flex;align-items:flex-start;gap:var(--gap-12);padding:var(--gap-24) var(--gap-24) var(--gap-16);border-bottom:1px solid var(--border-faint)}
+.sp-head .tt{flex:1;min-width:0}
+.sp-head h2{margin:0;font-weight:500;font-size:18px;line-height:24px;letter-spacing:-.18px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sp-head p{margin:var(--gap-2) 0 0;font-size:13px;line-height:20px;color:var(--text-secondary)}
+.sp-tabs{padding:var(--gap-8) var(--gap-24) 0}
+.sp-body{flex:1;min-height:0;overflow:auto;padding:var(--gap-16) var(--gap-24) var(--gap-24)}
+/* Table container + Table header column + Table cell (md) */
+.ds-table{width:100%;border-collapse:collapse;font-size:14px;line-height:22px}
+.ds-table thead th{position:sticky;top:-16px;z-index:1;height:40px;padding:0 var(--gap-8);background:#edf3f9;text-align:left;font-weight:700;font-size:13px;line-height:20px;white-space:nowrap}
+.ds-table thead th:first-child{border-top-left-radius:var(--radius-xsm)}
+.ds-table thead th:last-child{border-top-right-radius:var(--radius-xsm)}
+.ds-table td{height:44px;padding:var(--gap-4) var(--gap-8);border-top:1px solid var(--border-subtle)}
+.ds-table tbody tr:hover td{background:var(--background-hover)}
+/* Table header column (Variant=Label, md) + .Table / Sort icon (12px box, 16px content) */
+.sort-btn{display:inline-flex;align-items:center;gap:var(--gap-4);font-weight:700;font-size:13px;line-height:20px;border-radius:var(--radius-2xsm)}
+.sort-icon{position:relative;width:12px;height:12px;flex:none}
+.sort-icon img{position:absolute;left:-2px;top:-2px;width:16px;height:16px;border-radius:var(--radius-full)}
+.sort-btn:hover .sort-icon img{background:#000a140f} /* interaction/layer-hover */
+/* Badge - Default (Fill + Outline, md) */
+.badge{display:inline-flex;align-items:center;height:24px;padding:var(--gap-4) var(--gap-8);border:1px solid;border-radius:var(--radius-2xsm);
+  font-family:"Inter",sans-serif;font-weight:500;font-size:11px;line-height:16px;color:var(--text-primary)}
+.badge.red{background:var(--background-negative);border-color:#e5483f}
+.badge.yellow{background:var(--background-warning);border-color:#f5c542}
+.badge.green{background:#d7f0e6;border-color:#92ccb8}
+/* Trip grade badges — Badge - Default (Fill, md) with chart/trip-grade/* fills */
+.badge.grade{border-color:transparent}
+.badge.grade-a{background:var(--chart-trip-grade-a);color:var(--text-inverse)}
+.badge.grade-b{background:var(--chart-trip-grade-b)}
+.badge.grade-c{background:var(--chart-trip-grade-c)}
+.badge.grade-d{background:var(--chart-trip-grade-d)}
+.badge.grade-f{background:var(--chart-trip-grade-f)}
+.dash{color:var(--text-secondary)}
+
+/* Auth gate — Text field (md) + Button (Default/Default/md) */
+body.locked > :not(.auth){display:none !important}
+.auth{display:none}
+body.locked > .auth{display:flex;position:fixed;inset:0;align-items:center;justify-content:center;padding:var(--gap-16);background:var(--background-canvas);z-index:3000}
+.auth-card{width:100%;max-width:360px;background:var(--background-surface);border-radius:var(--radius-sm);box-shadow:var(--shadow-2xlg);padding:var(--gap-32) var(--gap-24);display:flex;flex-direction:column;gap:var(--gap-24)}
+.auth-brand{display:flex;align-items:center;gap:var(--gap-8)}
+.auth-head h1{margin:0;font-weight:600;font-size:20px;line-height:28px}
+.auth-head p{margin:var(--gap-4) 0 0;color:var(--text-secondary)}
+.text-field{display:flex;flex-direction:column;gap:var(--gap-4)}
+.text-field label{font-weight:500}
+.text-field input{height:32px;width:100%;padding:var(--gap-4) var(--gap-4) var(--gap-4) var(--gap-12);border:1px solid var(--border-subtle);border-radius:var(--radius-xsm);
+  background:var(--background-surface);font:400 14px/22px "Poppins",sans-serif;outline:0}
+.text-field input::placeholder{color:var(--text-secondary)}
+.text-field input:focus{border-color:var(--border-interactive);box-shadow:0 0 0 1px var(--border-interactive)}
+.text-field.is-error input{border-color:var(--text-negative);box-shadow:none}
+.text-field .field-error{display:none;font-size:13px;line-height:20px;color:var(--text-negative)}
+.text-field.is-error .field-error{display:block}
+.btn-primary{display:flex;align-items:center;justify-content:center;height:32px;padding:0 var(--gap-12);border-radius:var(--radius-xsm);
+  background:var(--interactive-primary);color:var(--text-inverse);font-weight:500}
+.btn-primary:hover{background:#3462d5}
+
+/* Empty state for unbuilt tabs */
+.empty{padding:var(--gap-32);text-align:center;color:var(--text-secondary)}
+.empty b{display:block;color:var(--text-primary);font-weight:500;font-size:16px;margin-bottom:var(--gap-4)}
+.tab-panel[hidden]{display:none}
+</style>
+</head>
+<body class="locked">
+<div class="auth" role="main" aria-labelledby="auth-title">
+  <form class="auth-card" id="auth-form" novalidate>
+    <div class="auth-brand"><img src="assets/qubo/brand-mark.svg" width="32" height="32" alt=""><img src="assets/qubo/brand-word.svg" width="60.9468" height="22.681" alt="Quvia"></div>
+    <div class="auth-head"><h1 id="auth-title">Trip Dashboard</h1><p>Enter the password to continue.</p></div>
+    <div class="text-field" id="auth-field">
+      <label for="auth-pass">Password</label>
+      <input id="auth-pass" type="password" autocomplete="current-password" placeholder="Enter password" aria-describedby="auth-error" autofocus>
+      <span class="field-error" id="auth-error" role="alert">Incorrect password. Try again.</span>
+    </div>
+    <button type="submit" class="btn-primary">Sign in</button>
+  </form>
+</div>
+<script>
+(() => {
+  // Client-side gate for the prototype only: stores a SHA-256 hash, not the password.
+  const HASH = "77de1a7242466c7a2e3d2c36c90820c243b10e9b638d2b3c17273e093e89f572", KEY = "trip-auth";
+  const unlock = () => { document.body.classList.remove("locked"); window.dispatchEvent(new Event("resize")); setTimeout(() => window.resizeAll && window.resizeAll(), 0); };
+  try { if (sessionStorage.getItem(KEY) === HASH) unlock(); } catch (e) {}
+  const form = document.getElementById("auth-form"), input = document.getElementById("auth-pass"), field = document.getElementById("auth-field");
+  const sha = async t => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)))].map(b => b.toString(16).padStart(2, "0")).join("");
+  input.addEventListener("input", () => { field.classList.remove("is-error"); input.removeAttribute("aria-invalid"); });
+  form.addEventListener("submit", async e => {
+    e.preventDefault();
+    if (await sha(input.value) === HASH) { try { sessionStorage.setItem(KEY, HASH); } catch (e) {} input.value = ""; unlock(); }
+    else { field.classList.add("is-error"); input.setAttribute("aria-invalid", "true"); input.select(); }
+  });
+})();
+</script>
+
+<!-- Header - Default/Default -->
+<header class="header">
+  <div class="header-left">
+    <a class="brand" href="#" aria-label="Quvia home">
+      <img src="assets/qubo/brand-mark.svg" width="32" height="32" alt="">
+      <img src="assets/qubo/brand-word.svg" width="60.9468" height="22.681" alt="">
+    </a>
+    <label class="search">
+      <img src="assets/qubo/search.svg" width="16" height="16" alt="">
+      <input type="search" placeholder="Search" aria-label="Search">
+    </label>
+  </div>
+  <div class="header-right">
+    <div class="hdr-clock" aria-label="Current time">
+      <img src="assets/qubo/clock-primary.svg" width="16" height="16" alt="">
+      <span><span class="k">Local</span> <span id="clock-local">--:--</span></span>
+      <span><span class="k">UTC</span> <span id="clock-utc">--:--</span></span>
+    </div>
+    <button class="icon-btn" id="download" aria-label="Download trip data as CSV" title="Download trip data as CSV">
+      <img src="assets/qubo/download-primary.svg" width="16" height="16" alt="">
+    </button>
+    <button class="menu-user" aria-label="User menu">
+      <span class="avatar"><img src="assets/qubo/person.svg" width="16" height="16" alt=""></span>
+      <img src="assets/qubo/chevron-down-primary.svg" width="16" height="16" alt="">
+    </button>
+  </div>
+</header>
+
+<!-- Sidebar -->
+<nav class="sidebar" aria-label="Main">
+  <button class="icon-btn nav-toggle" id="nav-toggle" aria-label="Collapse navigation" aria-expanded="true">
+    <img src="assets/qubo/chevron-backward.svg" width="16" height="16" alt="">
+  </button>
+  <div class="sidebar-body">
+    <div class="nav-sections">
+      <section>
+        <div class="nav-section-title">Monitoring</div>
+        <ul class="nav-items">
+          <li><a class="nav-item" href="#"><span class="l">Fleet Monitor</span></a></li>
+          <li><a class="nav-item" href="#"><span class="l">Summary</span></a></li>
+          <li><a class="nav-item" href="#"><span class="l">IFE Fleet Monitor</span></a></li>
+          <li><a class="nav-item" href="#"><span class="l">IFE Summary</span></a></li>
+        </ul>
+      </section>
+      <section>
+        <div class="nav-section-title">Analytics</div>
+        <ul class="nav-items">
+          <li><a class="nav-item" href="#"><span class="l">Trends</span></a></li>
+          <li><a class="nav-item" href="#"><span class="l">Trends</span><span class="beta-badge">Beta</span></a></li>
+          <li><a class="nav-item" href="#"><span class="l">Portal Trends</span></a></li>
+          <li><a class="nav-item" href="#"><span class="l">Portal Summary</span></a></li>
+          <li><a class="nav-item" href="#"><span class="l">Status History</span></a></li>
+          <li><a class="nav-item" href="#"><span class="l">Metric Explorer</span></a></li>
+          <li><a class="nav-item" href="#"><span class="l">Summary</span></a></li>
+          <li><a class="nav-item" href="#" aria-current="page"><span class="l">Flights Overview</span></a></li>
+          <li><a class="nav-item" href="#"><span class="l">Alerts</span></a></li>
+          <li><a class="nav-item" href="#"><span class="l">WAN Performance</span></a></li>
+          <li><a class="nav-item" href="#"><span class="l">IFE Trends</span></a></li>
+          <li><a class="nav-item" href="#"><span class="l">IFE Summary</span></a></li>
+          <li><a class="nav-item" href="#"><span class="l">IFE Events</span></a></li>
+          <li><a class="nav-item" href="#"><span class="l">IFE Data Issues</span></a></li>
+          <li><a class="nav-item" href="#"><span class="l">TPI Reports</span></a></li>
+          <li><a class="nav-item" href="#"><span class="l">TPI Reports MX</span></a></li>
+        </ul>
+      </section>
+    </div>
+    <div class="divider"></div>
+    <a class="nav-item with-icon" href="#"><img src="assets/qubo/settings.svg" width="16" height="16" alt=""><span class="l">Administration</span></a>
+    <div class="nav-footer">
+      <div class="ver">v2.4-beta17 (build 5166)</div>
+      <div class="copy">© 2026 <a href="https://www.quvia.ai/" target="_blank" rel="noopener">Quvia</a></div>
+    </div>
+  </div>
+</nav>
+
+<main class="main">
+  <!-- Page title -->
+  <div class="page-title">
+    <div class="title-row">
+      <span class="title-icon" aria-hidden="true">
+        <svg width="28" height="28" viewBox="0 0 24 24"><path fill="#323C46" d="M4 21q-.825 0-1.412-.587T2 19V8q0-.825.588-1.412T4 6h4V4q0-.825.588-1.412T10 2h4q.825 0 1.413.588T16 4v2h4q.825 0 1.413.588T22 8v11q0 .825-.587 1.413T20 21zm0-2h16V8H4zm6-13h4V4h-4zM4 19V8z"/></svg>
+      </span>
+      <h1 id="page-h1">Trip ID: <span id="trip-id"></span></h1>
+      <div class="title-actions">
+        <button class="btn-link" id="open-metrics" aria-haspopup="dialog" aria-controls="side-panel">View Trip Metrics</button>
+        <!-- Select / Metrics + Popover / Metrics -->
+        <div class="anchor">
+          <button class="select-metrics" id="metrics-btn" aria-haspopup="true" aria-expanded="false">
+            <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4 19v-2h6v2zm0-12V5h10v2zm8 14v-6h2v2h6v2h-6v2zm-4-6v-2H4v-2h4V9h2v6zm4-2v-2h8v2zm4-4V3h2v2h2v2h-2v2z"/></svg>
+            Metrics <span class="count" id="metrics-count">14</span>
+          </button>
+          <div class="popover align-right metrics-pop" role="dialog" aria-label="Metrics">
+            <div class="pop-head"><b>Metrics</b><span>Choose the metric cards shown for this trip.</span></div>
+            <div class="pop-list" id="metrics-list"></div>
+            <div class="pop-foot"><button class="btn-ghost" id="metrics-all">Select all</button><button class="btn-ghost" id="metrics-reset">Reset</button></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Trip details — Value pair - Horizontal -->
+  <section class="card" aria-label="Trip details">
+    <dl class="trip-info" id="trip-info"></dl>
+  </section>
+
+  <!-- Filters / Bar -->
+  <section class="card filters-bar" aria-label="Filters">
+    <div class="filters-rows">
+      <div class="filters-content" id="filters"></div>
+      <div class="filters-content" id="filters-extra" hidden></div>
+    </div>
+    <button class="clear-all" id="clear-all" hidden>Clear all</button>
+    <button class="icon-btn-ghost" id="filters-more" aria-expanded="false" aria-controls="filters-extra" aria-label="Show more filters">
+      <img src="assets/qubo/chevron-down-primary.svg" width="16" height="16" alt="">
+    </button>
+  </section>
+
+  <!-- Tab group -->
+  <div class="tabs" role="tablist" id="tabs"></div>
+
+  <section class="tab-panel" id="panel-trends" role="tabpanel">
+    <div style="display:flex;flex-direction:column;gap:var(--gap-16)">
+      <!-- Cards metric -->
+      <div class="metric-strip" id="metric-strip" role="group" aria-label="Metric groups"></div>
+      <!-- Card section: chart(s) -->
+      <div class="charts" id="charts"></div>
+      <!-- Map -->
+      <section class="card map-card" id="map-card" aria-label="Flight path map">
+        <div id="map"></div>
+        <div class="map-ctrls left">
+          <div class="ctrl-group">
+            <button class="map-ctrl" id="zoom-in" aria-label="Zoom in"><svg viewBox="0 0 24 24"><path d="M11 13H6q-.425 0-.712-.288T5 12t.288-.712T6 11h5V6q0-.425.288-.712T12 5t.713.288T13 6v5h5q.425 0 .713.288T19 12t-.288.713T18 13h-5v5q0 .425-.288.713T12 19t-.712-.288T11 18z"/></svg></button>
+            <button class="map-ctrl" id="zoom-out" aria-label="Zoom out"><svg viewBox="0 0 24 24"><path d="M6 13q-.425 0-.712-.288T5 12t.288-.712T6 11h12q.425 0 .713.288T19 12t-.288.713T18 13z"/></svg></button>
+          </div>
+        </div>
+        <div class="map-ctrls right">
+          <div class="ctrl-group"><button class="map-ctrl" id="layers" aria-pressed="false" aria-label="Satellite layer" title="Satellite layer"><svg viewBox="0 0 24 24"><path d="M12 20.95q-.35 0-.7-.112t-.65-.338L4.1 15.4q-.375-.3-.375-.775t.4-.775q.275-.2.6-.2t.6.2L12 18.9l6.675-5.05q.275-.2.6-.2t.6.2q.4.3.4.775t-.375.775L13.35 20.5q-.3.225-.65.338t-.7.112m0-5.05q-.35 0-.7-.112t-.65-.338L4.1 10.4q-.4-.3-.4-.8t.4-.8l6.55-5q.3-.225.65-.337T12 3.35t.7.113t.65.337l6.55 5q.4.3.4.8t-.4.8l-6.55 5q-.3.225-.65.338T12 15.9"/></svg></button></div>
+          <div class="ctrl-group"><button class="map-ctrl" id="recenter" aria-label="Fit flight path" title="Fit flight path"><svg viewBox="0 0 24 24"><path d="M5 19h2q.425 0 .713.288T8 20t-.288.713T7 21H4q-.425 0-.712-.288T3 20v-3q0-.425.288-.712T4 16t.713.288T5 17zm14 0v-2q0-.425.288-.712T20 16t.713.288T21 17v3q0 .425-.288.713T20 21h-3q-.425 0-.712-.288T16 20t.288-.712T17 19zM5 5v2q0 .425-.288.713T4 8t-.712-.288T3 7V4q0-.425.288-.712T4 3h3q.425 0 .713.288T8 4t-.288.713T7 5zm14 0h-2q-.425 0-.712-.288T16 4t.288-.712T17 3h3q.425 0 .713.288T21 4v3q0 .425-.288.713T20 8t-.712-.288T19 7zm-7 10q-1.25 0-2.125-.875T9 12t.875-2.125T12 9t2.125.875T15 12t-.875 2.125T12 15"/></svg></button></div>
+          <div class="ctrl-group"><button class="map-ctrl" id="map-full" aria-label="Full screen map" title="Full screen"><svg viewBox="0 0 24 24"><path d="M5 19h2q.425 0 .713.288T8 20t-.288.713T7 21H4q-.425 0-.712-.288T3 20v-3q0-.425.288-.712T4 16t.713.288T5 17zm14 0v-2q0-.425.288-.712T20 16t.713.288T21 17v3q0 .425-.288.713T20 21h-3q-.425 0-.712-.288T16 20t.288-.712T17 19zM5 5v2q0 .425-.288.713T4 8t-.712-.288T3 7V4q0-.425.288-.712T4 3h3q.425 0 .713.288T8 4t-.288.713T7 5zm14 0h-2q-.425 0-.712-.288T16 4t.288-.712T17 3h3q.425 0 .713.288T21 4v3q0 .425-.288.713T20 8t-.712-.288T19 7z"/></svg></button></div>
+        </div>
+        <div class="map-legend" aria-label="Total QoE legend"><b>Total QoE</b>
+          <span><i style="background:var(--chart-status-a)"></i>≥ 70</span>
+          <span><i style="background:var(--chart-status-c)"></i>50 – 70</span>
+          <span><i style="background:var(--chart-status-f)"></i>&lt; 50</span>
+        </div>
+        <div class="map-pop" id="map-pop" role="dialog" aria-label="Location details">
+          <button class="icon-btn x" id="map-pop-close" aria-label="Close"><img src="assets/qubo/close-12.svg" width="12" height="12" alt=""></button>
+          <div id="map-pop-body"></div>
+        </div>
+      </section>
+    </div>
+  </section>
+  <section class="tab-panel card" id="panel-other" role="tabpanel" hidden>
+    <div class="empty"><b id="other-title"></b>This tab isn't part of the Trip Dashboard prototype yet.</div>
+  </section>
+</main>
+
+<!-- Side panel (md) -->
+<div class="sp-scrim" id="sp-scrim"></div>
+<aside class="side-panel" id="side-panel" role="dialog" aria-modal="true" aria-labelledby="sp-title" aria-hidden="true">
+  <div class="sp-head">
+    <div class="tt"><h2 id="sp-title"></h2><p id="sp-desc"></p></div>
+    <button class="icon-btn-ghost" id="sp-close" aria-label="Close trip metrics"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="#323C46" d="m12 13.4l-4.9 4.9q-.275.275-.7.275t-.7-.275t-.275-.7t.275-.7l4.9-4.9l-4.9-4.9q-.275-.275-.275-.7t.275-.7t.7-.275t.7.275l4.9 4.9l4.9-4.9q.275-.275.7-.275t.7.275t.275.7t-.275.7L13.4 12l4.9 4.9q.275.275.275.7t-.275.7t-.7.275t-.7-.275z"/></svg></button>
+  </div>
+  <div class="sp-tabs"><div class="tabs" role="tablist" id="sp-tablist" aria-label="Probe and satellite"></div></div>
+  <div class="sp-body">
+    <table class="ds-table" id="sp-table">
+      <thead><tr>
+        <th scope="col" aria-sort="ascending"><button class="sort-btn" id="sp-sort" data-dir="asc">Metrics<span class="sort-icon"><img src="assets/qubo/sort-ascending.svg" width="16" height="16" alt=""></span></button></th>
+        <th scope="col">Value</th>
+      </tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+</aside>
+
+<script>
+// =====================================================================
+// Trip data (simulated, seeded — replace TRIP + SAMPLES with real results)
+// =====================================================================
+const TRIP = {
+  id: "DAL856-1795928844-fa-177p", provider: "Viasat", providerChange: "-", route: "DFW-LGA", fleet: "B737",
+  reg: "N383DN", market: "738", tail: "3713", model: "B-737-800", flight: "DAL856",
+  gateDep: new Date(2026, 11, 1, 20, 24), runwayDep: new Date(2026, 11, 1, 21, 34),
+  runwayArr: new Date(2026, 11, 2, 0, 24), gateArr: new Date(2026, 11, 2, 0, 30)
+};
+const pad = n => String(n).padStart(2, "0");
+const fmtDT = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const fmtT = d => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+
+function rng(seed) { return () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const R = rng(856177);
+const noise = (a) => (R() - .5) * 2 * a;
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const MIN = 6e4;
+
+// Flight path: DFW → LGA through the south-east (matches the observed track)
+const WAYPOINTS = [[32.8998,-97.0403],[32.62,-95.6],[32.75,-92.5],[33.05,-89.2],[33.45,-86.2],[33.72,-84.3],[34.6,-82.2],[35.8,-80.2],[36.58,-78.99],[37.9,-77.4],[39.0,-76.3],[39.95,-75.0],[40.7769,-73.874]];
+const segLen = WAYPOINTS.slice(1).map((p, i) => Math.hypot(p[0] - WAYPOINTS[i][0], (p[1] - WAYPOINTS[i][1]) * Math.cos(p[0] * Math.PI / 180)));
+const totalLen = segLen.reduce((a, b) => a + b, 0);
+function posAt(f) {
+  let d = clamp(f, 0, 1) * totalLen;
+  for (let i = 0; i < segLen.length; i++) {
+    if (d <= segLen[i] || i === segLen.length - 1) { const t = segLen[i] ? d / segLen[i] : 0, a = WAYPOINTS[i], b = WAYPOINTS[i + 1]; return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; }
+    d -= segLen[i];
+  }
+}
+const depIdx = (TRIP.runwayDep - TRIP.gateDep) / MIN, arrIdx = (TRIP.runwayArr - TRIP.gateDep) / MIN, endIdx = (TRIP.gateArr - TRIP.gateDep) / MIN;
+const climbEnd = depIdx + 24, descStart = arrIdx - 32;
+const outages = new Set([depIdx + 18, depIdx + 19, 140, 141, 190, 214, 215, 224, 230]);
+
+const SAMPLES = [];
+for (let i = 0; i <= endIdx; i++) {
+  const ts = TRIP.gateDep.getTime() + i * MIN;
+  const air = i >= depIdx && i <= arrIdx;
+  let alt = 0;
+  if (air) {
+    if (i < climbEnd) { const t = (i - depIdx) / (climbEnd - depIdx); alt = 36000 * Math.pow(t, 1.25); }
+    else if (i > descStart) { const t = (arrIdx - i) / (arrIdx - descStart); alt = 37000 * Math.pow(t, 1.1); }
+    else alt = 37000 + 2500 * Math.sin((i - climbEnd) / 30) * .2 + (i > 150 ? 2500 : 0) - (i > 180 ? 1500 : 0);
+  }
+  const flightF = air ? (i - depIdx) / (arrIdx - depIdx) : (i < depIdx ? 0 : 1);
+  const out = outages.has(i);
+  const dip = R() < .05;
+  const webQoe = out ? clamp(55 + noise(8), 0, 100) : clamp(79.5 + noise(4) - (dip ? 15 + R() * 10 : 0), 0, 100);
+  const totalQoe = out ? clamp(R() * 12, 0, 100) : clamp(webQoe - 1 + noise(2.5), 0, 100);
+  const avail = out && R() < .4 ? 95 : 100;
+  const pl = clamp(.4 + R() * .9 + (out ? 6 + R() * 6 : 0) + (dip ? 2 : 0), 0, 100);
+  const jitter = clamp(74 + noise(30) + (out ? 90 : 0) + (dip ? 40 : 0), 25, 220);
+  const dj = clamp(27.7 + noise(14) + (out ? 70 : 0), 5.9, 140);
+  const uj = clamp(46 + noise(20) + (out ? 80 : 0), 8, 180);
+  const lat = clamp(640 + noise(60) + (out ? 300 : 0), 560, 1400);
+  const lt = { tcp: clamp(18.9 + noise(6), 8, 60), dns: clamp(222 + noise(70) + (out ? 300 : 0), 60, 900), tls: clamp(1058 + noise(220) + (out ? 900 : 0), 400, 4000),
+               ttfb: clamp(820 + noise(160) + (out ? 700 : 0), 300, 3000) };
+  lt.total = lt.tcp + lt.dns + lt.tls * .6 + lt.ttfb * .6 + 60 + noise(80);
+  const uq = clamp(18 + noise(10) + (out ? 60 : 0), 1, 150), dq = clamp(14 + noise(8) + (out ? 50 : 0), 1, 150);
+  SAMPLES.push({
+    ts, air, alt: Math.round(alt), pos: posAt(flightF),
+    avail, totalQoe, webQoe, pl, dpl: pl * .4 + R() * .1, upl: pl * .85 + R() * .2,
+    tcp: lt.tcp, dns: lt.dns, tls: lt.tls, ttfb: lt.ttfb, total: lt.total,
+    amazon: lt.total + noise(120) + 40, google: lt.total + noise(120) - 20, wiki: lt.total + noise(120) - 25,
+    wqAmazon: clamp(webQoe - 3 + noise(3), 0, 100), wqGoogle: clamp(webQoe + 1.5 + noise(3), 0, 100), wqWiki: clamp(webQoe + 2 + noise(3), 0, 100),
+    jitter, dj, uj, lat, uq, dq, rx: clamp(9 + noise(5) - (out ? 7 : 0), .3, 25), bytes: clamp(.018 + noise(.01), .001, .05)
+  });
+}
+
+// =====================================================================
+// Metric groups (Cards metric + chart definitions) — 14 in total
+// =====================================================================
+const C = { blue: "#3b6eed", gray: "#7b868a", yellow: "#f5c542", teal: "#7fcdd5", purple: "#8e4ec6", orange: "#faa88a", indigo: "#6366f1" };
+const multi = (key, title, unit, series, opts = {}) => ({ key, title, unit, kind: "multi", series, ...opts });
+const stats = (key, title, unit, field, color, opts = {}) => ({ key, title: `${title}${unit ? ` (${unit})` : ""}`, name: title, unit, kind: "stats", series: [{ f: field, name: title, color }], ...opts });
+const GROUPS = [
+  multi("score", "All Score Metrics", "", [{ f: "avail", name: "Availability", color: C.blue }, { f: "totalQoe", name: "Total QoE", color: C.gray }, { f: "webQoe", name: "Web QoE", color: C.yellow }], { yMax: 100, yName: "All Score Metrics" }),
+  multi("loss", "All Packet Loss", "%", [{ f: "pl", name: "Packet Loss", color: C.blue }, { f: "dpl", name: "Down Packet Loss", color: C.teal }, { f: "upl", name: "Up Packet Loss", color: C.purple }], { dp: 1, neg: 1, yName: "Packet Loss (%)" }),
+  multi("load", "All Load Times", "ms", [{ f: "tcp", name: "TCP Time", color: C.blue }, { f: "dns", name: "DNS Time", color: C.teal }, { f: "tls", name: "TLS Time", color: C.purple }, { f: "ttfb", name: "Time To First Byte", color: C.yellow }, { f: "total", name: "Total Time", color: C.orange }], { yName: "Load Time (ms)" }),
+  multi("loadUrl", "Load Times by URL", "ms", [{ f: "amazon", name: "Amazon", color: C.orange }, { f: "google", name: "Google", color: C.blue }, { f: "wiki", name: "Wikipedia", color: C.gray }], { yName: "Load Time (ms)" }),
+  multi("qoeUrl", "Web QoE by URL", "", [{ f: "wqAmazon", name: "Amazon", color: C.orange }, { f: "wqGoogle", name: "Google", color: C.blue }, { f: "wqWiki", name: "Wikipedia", color: C.gray }], { yMax: 100, yName: "Web QoE" }),
+  stats("jitter", "Jitter", "ms", "jitter", C.indigo),
+  stats("dj", "Down Jitter", "ms", "dj", C.teal),
+  stats("uj", "Up Jitter", "ms", "uj", C.purple),
+  stats("lat", "Latency", "ms", "lat", C.blue, { dp: 0 }),
+  stats("uq", "Up Queue Depth", "pkts", "uq", C.orange),
+  stats("dq", "Down Queue Depth", "pkts", "dq", C.teal),
+  stats("rx", "Receive Rate", "Mbps", "rx", C.blue),
+  stats("bytes", "Bytes Received", "GB", "bytes", C.purple, { dp: 3 }),
+  multi("alt", "Altitude", "ft", [{ f: "alt", name: "Altitude", color: C.gray }], { dp: 0, yName: "Altitude (ft)", noAlt: true, stat: "max" })
+];
+const DEFAULT_ON = new Set(GROUPS.map(g => g.key));
+let visible = new Set(DEFAULT_ON);
+let selected = "score";
+
+const fmt = (v, dp = 1) => v == null || isNaN(v) ? "–" : v.toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: dp });
+const avg = a => a.reduce((s, x) => s + x, 0) / a.length;
+const col = f => SAMPLES.map(s => s[f]);
+
+// =====================================================================
+// Header / sidebar / page title
+// =====================================================================
+function tick() { const d = new Date(); document.getElementById("clock-local").textContent = d.toTimeString().slice(0, 5); document.getElementById("clock-utc").textContent = d.toISOString().slice(11, 16); }
+tick(); setInterval(tick, 15000);
+document.getElementById("trip-id").textContent = TRIP.id;
+document.getElementById("nav-toggle").addEventListener("click", e => {
+  const collapsed = document.body.classList.toggle("nav-collapsed");
+  e.currentTarget.setAttribute("aria-expanded", String(!collapsed));
+  e.currentTarget.setAttribute("aria-label", collapsed ? "Expand navigation" : "Collapse navigation");
+  setTimeout(resizeAll, 220);
+});
+document.querySelectorAll(".nav-items .nav-item").forEach(a => a.addEventListener("click", e => {
+  e.preventDefault(); document.querySelectorAll(".nav-item").forEach(x => x.removeAttribute("aria-current")); a.setAttribute("aria-current", "page");
+}));
+
+// Trip details (Value pair - Horizontal)
+const INFO = [
+  ["Provider", TRIP.provider], ["Route", TRIP.route], ["Reg No.", TRIP.reg], ["Tail Number", TRIP.tail],
+  ["Provider Change Date", TRIP.providerChange], ["Fleet", TRIP.fleet], ["Market Code", TRIP.market], ["Fleet Model", TRIP.model],
+  ["Trip ID", TRIP.id], ["Gate Dep", fmtDT(TRIP.gateDep)], ["Runway Dep", fmtDT(TRIP.runwayDep)], ["Runway Arr", fmtDT(TRIP.runwayArr)],
+  ["Gate Arr", fmtDT(TRIP.gateArr)], ["Flight #", TRIP.flight]
+];
+document.getElementById("trip-info").innerHTML = INFO.map(([k, v]) => `<div class="vp"><dt>${k}</dt><dd title="${v}">${v}</dd></div>`).join("");
+
+// =====================================================================
+// Popovers
+// =====================================================================
+function closePopovers(except) { document.querySelectorAll('[aria-haspopup="true"]').forEach(b => { if (b !== except) b.setAttribute("aria-expanded", "false"); }); }
+document.addEventListener("click", e => {
+  const trigger = e.target.closest('[aria-haspopup="true"]');
+  if (trigger) { const open = trigger.getAttribute("aria-expanded") === "true"; closePopovers(trigger); trigger.setAttribute("aria-expanded", String(!open)); }
+  else if (!e.target.closest(".popover")) closePopovers();
+});
+document.addEventListener("keydown", e => { if (e.key === "Escape") { closePopovers(); unpinPop(); } });
+
+// =====================================================================
+// Filters / Bar
+// =====================================================================
+const FILTERS = [
+  { name: "Status", options: ["Green", "Yellow", "Red"], preset: [], row: "filters" },
+  { name: "Probe", options: ["Probe A", "Probe B"], preset: [], row: "filters" },
+  { name: "System", options: ["Connectivity", "IFE"], preset: ["Connectivity", "IFE"], row: "filters" },
+  { name: "Flight Phase", options: ["Taxi", "Climb", "Cruise", "Descent"], preset: [], row: "filters-extra" },
+  { name: "Aircraft State", options: ["In flight", "On ground"], preset: [], row: "filters-extra" }
+];
+const clearAll = document.getElementById("clear-all");
+const syncClearAll = () => { clearAll.hidden = !document.querySelector(".filters-bar input:checked"); };
+const filterValues = name => [...document.querySelectorAll(`.filter[data-name="${name}"] input:checked`)].map(i => i.value);
+for (const f of FILTERS) {
+  const wrap = document.createElement("div");
+  wrap.className = "filter"; wrap.dataset.name = f.name;
+  wrap.innerHTML = `
+    <div class="anchor">
+      <button class="filter-trigger" aria-haspopup="true" aria-expanded="false"><span>${f.name}</span><img src="assets/qubo/filter-chevron.svg" width="24" height="24" alt=""></button>
+      <div class="popover" role="group" aria-label="${f.name}">${f.options.map(o => `<label><input type="checkbox" value="${o}" ${f.preset.includes(o) ? "checked" : ""}>${o}</label>`).join("")}</div>
+    </div>
+    <span class="filter-tag"><span class="n"></span><button aria-label="Clear ${f.name} filter"><img src="assets/qubo/close-12.svg" width="12" height="12" alt=""></button></span>`;
+  const tag = wrap.querySelector(".filter-tag");
+  const sync = () => { const n = wrap.querySelectorAll("input:checked").length; tag.hidden = !n; tag.querySelector(".n").textContent = `(${n}) applied`; syncClearAll(); applyFilters(); };
+  wrap._sync = sync;
+  wrap.querySelector(".popover").addEventListener("change", sync);
+  tag.querySelector("button").addEventListener("click", () => { wrap.querySelectorAll("input:checked").forEach(i => { i.checked = false; }); sync(); });
+  document.getElementById(f.row).appendChild(wrap);
+}
+clearAll.addEventListener("click", () => { document.querySelectorAll(".filters-bar input:checked").forEach(i => { i.checked = false; }); document.querySelectorAll(".filter").forEach(w => w._sync()); });
+document.getElementById("filters-more").addEventListener("click", e => {
+  const open = e.currentTarget.getAttribute("aria-expanded") !== "true";
+  e.currentTarget.setAttribute("aria-expanded", String(open));
+  e.currentTarget.setAttribute("aria-label", open ? "Show fewer filters" : "Show more filters");
+  document.getElementById("filters-extra").hidden = !open;
+});
+
+// =====================================================================
+// Tab group
+// =====================================================================
+const TABS = ["Trends", ["Trends", true], "IFE Summary", "IFE Events", "IFE Data Issues", "Ping Results", "QoE Probe Results", "Demand Summary", "QTM Summary Results", "Metric Explorer", "Portal Trends"];
+const tabsEl = document.getElementById("tabs");
+tabsEl.innerHTML = TABS.map((t, i) => { const [label, beta] = Array.isArray(t) ? t : [t, false];
+  return `<button class="tab" role="tab" id="tab-${i}" aria-selected="${i === 0}" tabindex="${i === 0 ? 0 : -1}" data-label="${label}${beta ? " (Beta)" : ""}">${label}${beta ? '<span class="beta-badge">Beta</span>' : ""}</button>`; }).join("");
+function selectTab(btn) {
+  tabsEl.querySelectorAll(".tab").forEach(t => { t.setAttribute("aria-selected", String(t === btn)); t.tabIndex = t === btn ? 0 : -1; });
+  const first = btn.id === "tab-0";
+  document.getElementById("panel-trends").hidden = !first;
+  document.getElementById("panel-other").hidden = first;
+  document.getElementById("other-title").textContent = btn.dataset.label;
+  btn.scrollIntoView({ block: "nearest", inline: "nearest" });
+  if (first) setTimeout(resizeAll, 0);
+}
+tabsEl.addEventListener("click", e => { const b = e.target.closest(".tab"); if (b) selectTab(b); });
+tabsEl.addEventListener("keydown", e => {
+  const tabs = [...tabsEl.querySelectorAll(".tab")], i = tabs.indexOf(document.activeElement);
+  if (i < 0 || !["ArrowRight", "ArrowLeft"].includes(e.key)) return;
+  const n = tabs[(i + (e.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length]; n.focus(); selectTab(n);
+});
+
+// =====================================================================
+// Metrics selector (Select / Metrics + Popover / Metrics)
+// =====================================================================
+const metricsList = document.getElementById("metrics-list");
+function renderMetricsList() {
+  metricsList.innerHTML = GROUPS.map(g => `<label><input type="checkbox" value="${g.key}" ${visible.has(g.key) ? "checked" : ""}>${g.title}</label>`).join("");
+  document.getElementById("metrics-count").textContent = visible.size;
+}
+metricsList.addEventListener("change", e => {
+  e.target.checked ? visible.add(e.target.value) : visible.delete(e.target.value);
+  if (selected !== "all" && !visible.has(selected)) selected = visible.size ? [...visible][0] : "all";
+  document.getElementById("metrics-count").textContent = visible.size; renderStrip(); renderCharts();
+});
+document.getElementById("metrics-all").addEventListener("click", () => { visible = new Set(GROUPS.map(g => g.key)); renderMetricsList(); renderStrip(); renderCharts(); });
+document.getElementById("metrics-reset").addEventListener("click", () => { visible = new Set(DEFAULT_ON); selected = "score"; renderMetricsList(); renderStrip(); renderCharts(); });
+
+// =====================================================================
+// Cards metric strip
+// =====================================================================
+function cardRows(g) {
+  if (g.kind === "stats") {
+    const v = col(g.series[0].f), dp = g.dp ?? 1;
+    return [["Max", Math.max(...v)], ["Avg", avg(v)], ["Min", Math.min(...v)]].map(([k, x]) => `<div class="mc-row"><span>${k}</span><b>${fmt(x, dp)}</b></div>`).join("");
+  }
+  return g.series.map(s => { const v = col(s.f), x = g.stat === "max" ? Math.max(...v) : avg(v);
+    return `<div class="mc-row"><span><i style="background:${s.color}"></i>${s.name}</span><b>${fmt(x, g.dp ?? 1)}</b></div>`; }).join("");
+}
+const strip = document.getElementById("metric-strip");
+function renderStrip() {
+  const shown = GROUPS.filter(g => visible.has(g.key));
+  strip.innerHTML = `<button class="metric-card all" data-key="all" aria-pressed="${selected === "all"}">All</button>` +
+    shown.map(g => `<button class="metric-card" data-key="${g.key}" aria-pressed="${selected === g.key}"><span class="mc-title">${g.title}</span><span class="mc-rows">${cardRows(g)}</span></button>`).join("");
+}
+strip.addEventListener("click", e => {
+  const b = e.target.closest(".metric-card"); if (!b) return;
+  selected = b.dataset.key;
+  strip.querySelectorAll(".metric-card").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+  b.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
+  renderCharts();
+});
+
+// =====================================================================
+// Charts (Card section) — ECharts plot + DS legend + DS range slider
+// =====================================================================
+let charts = [];
+const zoom = { start: 0, end: 100 };
+const chartsEl = document.getElementById("charts");
+const tipBox = { backgroundColor: "#ffffff", borderColor: "#e2ebf4", borderWidth: 1, padding: [12, 16], extraCssText: "border-radius:8px;box-shadow:0 4px 16px 0 #0000000f" };
+const axisLabel = { color: "#515b65", fontFamily: "Poppins", fontSize: 12 };
+
+function buildChartCard(g) {
+  const card = document.createElement("article");
+  card.className = "card chart-card";
+  card.innerHTML = `
+    <div class="card-header"><span class="spacer"></span><h2>${g.title}</h2>
+      <div class="card-tools">
+        <div class="anchor"><button class="icon-btn-ghost" aria-haspopup="true" aria-expanded="false" aria-label="${g.title} actions"><img src="assets/qubo/more-horiz.svg" width="20" height="20" alt=""></button>
+          <div class="popover align-right"><button class="item" data-act="csv">Download CSV</button><button class="item" data-act="png">Download image</button><button class="item" data-act="reset">Reset zoom</button></div></div>
+        <button class="icon-btn-ghost" data-act="full" aria-label="Full screen"><img src="assets/qubo/fullscreen.svg" width="20" height="20" alt=""></button>
+      </div>
+    </div>
+    <div class="chart"></div>
+    <div class="slider" role="group" aria-label="Zoom time range">
+      <div class="track"></div><div class="range"></div>
+      <div class="handle" data-h="start" role="slider" tabindex="0" aria-label="Range start" aria-valuemin="0" aria-valuemax="100"></div>
+      <div class="handle" data-h="end" role="slider" tabindex="0" aria-label="Range end" aria-valuemin="0" aria-valuemax="100"></div>
+    </div>
+    <div class="legend"></div>`;
+  chartsEl.appendChild(card);
+
+  const showAlt = !g.noAlt;
+  const series = g.series.map(s => ({ name: s.name, type: "line", showSymbol: false, symbol: "circle", symbolSize: 6, lineStyle: { width: 2, color: s.color }, itemStyle: { color: s.color },
+    emphasis: { disabled: true }, data: SAMPLES.map(x => [x.ts, +x[s.f].toFixed(3)]), z: 3, ...(s.f === "alt" ? { areaStyle: { color: "#f1f5f9" } } : {}) }));
+  if (showAlt) series.unshift({ name: "Altitude", type: "line", yAxisIndex: 1, showSymbol: false, smooth: true, lineStyle: { width: 1.5, color: "#c5d3e1" }, itemStyle: { color: "#c5d3e1" },
+    areaStyle: { color: "#f1f5f9", opacity: .7 }, emphasis: { disabled: true }, z: 1, data: SAMPLES.map(x => [x.ts, x.alt]) });
+
+  const el = card.querySelector(".chart");
+  const chart = echarts.init(el, null, { renderer: "canvas" });
+  const unit = g.unit ? ` ${g.unit}` : "";
+  chart.setOption({
+    animation: false,
+    grid: { left: 64, right: showAlt ? 56 : 24, top: 16, bottom: 32 },
+    tooltip: { trigger: "axis", ...tipBox, axisPointer: { type: "line", lineStyle: { color: "#3b6eed", width: 1, type: "dashed" } },
+      formatter: ps => {
+        const t = new Date(ps[0].value[0]);
+        return `<div class="ds-tip"><div class="t">${fmtDT(t)}</div>` + ps.map(p => `<div class="r"><span><i style="background:${p.color}"></i>${p.seriesName}</span><b>${p.seriesName === "Altitude" ? fmt(p.value[1], 0) + " ft" : fmt(p.value[1], g.dp ?? 1) + unit}</b></div>`).join("") + "</div>";
+      } },
+    xAxis: { type: "time", min: SAMPLES[0].ts, max: SAMPLES.at(-1).ts, axisLine: { lineStyle: { color: "#323c46" } }, axisTick: { lineStyle: { color: "#323c46" } }, splitLine: { show: false },
+      axisLabel: { ...axisLabel, hideOverlap: true, formatter: { day: "{MMM}/{d}", hour: "{HH}:{mm}", minute: "{HH}:{mm}" } } },
+    yAxis: [
+      { type: "value", min: 0, max: g.yMax, name: g.yName || g.name || g.title, nameLocation: "middle", nameGap: 44, nameTextStyle: { ...axisLabel, color: "#323c46", fontWeight: 500 },
+        axisLabel: { ...axisLabel, formatter: v => fmt(v, 2) }, axisLine: { show: true, lineStyle: { color: "#323c46" } }, splitLine: { lineStyle: { color: "#e2ebf4" } } },
+      ...(showAlt ? [{ type: "value", min: 0, max: 40000, interval: 10000, name: "Altitude (ft)", nameLocation: "middle", nameGap: 44, nameRotate: 90, position: "right",
+        nameTextStyle: { ...axisLabel, color: "#323c46", fontWeight: 500 }, axisLabel: { ...axisLabel, formatter: v => v.toLocaleString("en-US") }, axisLine: { show: true, lineStyle: { color: "#323c46" } }, splitLine: { show: false } }] : [])
+    ],
+    dataZoom: [{ type: "inside", xAxisIndex: 0, start: zoom.start, end: zoom.end, zoomOnMouseWheel: "shift", moveOnMouseWheel: false }],
+    series
+  });
+  chart.group = "trip";
+
+  // Legend (custom, DS styled) — toggles series
+  const legend = card.querySelector(".legend");
+  const legendItems = [...g.series.map(s => ({ name: s.name, color: s.color })), ...(showAlt ? [{ name: "Altitude", color: "#c5d3e1", line: true }] : [])];
+  legend.innerHTML = legendItems.map(s => `<button aria-pressed="true" data-name="${s.name}"><i class="${s.line ? "line" : ""}" style="background:${s.color}"></i>${s.name}</button>`).join("");
+  legend.addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    const on = b.getAttribute("aria-pressed") !== "true"; b.setAttribute("aria-pressed", String(on));
+    chart.dispatchAction({ type: on ? "legendSelect" : "legendUnSelect", name: b.dataset.name });
+  });
+  chart.setOption({ legend: { show: false, data: legendItems.map(s => s.name) } });
+
+  // Range slider
+  const slider = card.querySelector(".slider"), range = slider.querySelector(".range"), hS = slider.querySelector('[data-h="start"]'), hE = slider.querySelector('[data-h="end"]');
+  const paint = () => { hS.style.left = zoom.start + "%"; hE.style.left = zoom.end + "%"; range.style.left = zoom.start + "%"; range.style.width = (zoom.end - zoom.start) + "%";
+    hS.setAttribute("aria-valuenow", Math.round(zoom.start)); hE.setAttribute("aria-valuenow", Math.round(zoom.end));
+    hS.setAttribute("aria-valuetext", fmtT(new Date(tsAt(zoom.start)))); hE.setAttribute("aria-valuetext", fmtT(new Date(tsAt(zoom.end)))); };
+  paint();
+  const pctAt = x => { const r = slider.getBoundingClientRect(); return clamp((x - r.left) / r.width * 100, 0, 100); };
+  const drag = (mode, ev) => {
+    ev.preventDefault();
+    const x0 = ev.clientX, s0 = zoom.start, e0 = zoom.end;
+    const move = m => {
+      if (mode === "start") setZoom(Math.min(pctAt(m.clientX), zoom.end - 2), zoom.end);
+      else if (mode === "end") setZoom(zoom.start, Math.max(pctAt(m.clientX), zoom.start + 2));
+      else { const d = (m.clientX - x0) / slider.getBoundingClientRect().width * 100, w = e0 - s0, s = clamp(s0 + d, 0, 100 - w); setZoom(s, s + w); }
+    };
+    const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); };
+    window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
+  };
+  hS.addEventListener("pointerdown", e => drag("start", e));
+  hE.addEventListener("pointerdown", e => drag("end", e));
+  range.addEventListener("pointerdown", e => drag("pan", e));
+  [hS, hE].forEach(h => h.addEventListener("keydown", e => {
+    const d = { ArrowLeft: -2, ArrowDown: -2, ArrowRight: 2, ArrowUp: 2 }[e.key]; if (!d) return; e.preventDefault();
+    if (h === hS) setZoom(clamp(zoom.start + d, 0, zoom.end - 2), zoom.end); else setZoom(zoom.start, clamp(zoom.end + d, zoom.start + 2, 100));
+  }));
+
+  chart.on("datazoom", () => { const z = chart.getOption().dataZoom[0]; zoom.start = z.start; zoom.end = z.end; charts.forEach(c => c.paint()); });
+  chart.on("updateAxisPointer", ev => { const x = ev.axesInfo && ev.axesInfo[0]; if (x) focusMap(x.value); });
+  el.addEventListener("mouseleave", () => focusMap(null));
+
+  // Card actions
+  card.addEventListener("click", e => {
+    const a = e.target.closest("[data-act]"); if (!a) return; closePopovers();
+    if (a.dataset.act === "csv") downloadCsv(g);
+    if (a.dataset.act === "png") { const l = document.createElement("a"); l.href = chart.getDataURL({ pixelRatio: 2, backgroundColor: "#fff" }); l.download = `${TRIP.id}-${g.key}.png`; l.click(); }
+    if (a.dataset.act === "reset") setZoom(0, 100);
+    if (a.dataset.act === "full") { document.fullscreenElement ? document.exitFullscreen() : card.requestFullscreen(); }
+  });
+  const ro = new ResizeObserver(() => chart.resize()); ro.observe(el);
+  return { chart, paint, ro };
+}
+const tsAt = p => SAMPLES[0].ts + (SAMPLES.at(-1).ts - SAMPLES[0].ts) * p / 100;
+function setZoom(s, e) {
+  zoom.start = s; zoom.end = e;
+  charts.forEach(c => { c.chart.dispatchAction({ type: "dataZoom", start: s, end: e }, { silent: true }); c.paint(); });
+}
+function renderCharts() {
+  charts.forEach(c => { c.ro.disconnect(); c.chart.dispose(); });
+  chartsEl.innerHTML = ""; charts = [];
+  const list = selected === "all" ? GROUPS.filter(g => visible.has(g.key)) : GROUPS.filter(g => g.key === selected);
+  charts = list.map(buildChartCard);
+  echarts.connect("trip");
+}
+window.resizeAll = resizeAll;
+function resizeAll() { charts.forEach(c => c.chart.resize()); if (window.map) map.invalidateSize(); }
+
+function downloadCsv(g) {
+  const gs = g ? [g] : GROUPS;
+  const cols = [...new Set(gs.flatMap(x => x.series.map(s => s.f)))];
+  const names = cols.map(f => gs.flatMap(x => x.series).find(s => s.f === f).name);
+  const rows = [["Time", ...names, "Altitude (ft)", "Latitude", "Longitude"].join(",")]
+    .concat(SAMPLES.map(s => [fmtDT(new Date(s.ts)), ...cols.map(f => s[f].toFixed(2)), s.alt, s.pos[0].toFixed(4), s.pos[1].toFixed(4)].join(",")));
+  const l = document.createElement("a"); l.href = URL.createObjectURL(new Blob([rows.join("\n")], { type: "text/csv" }));
+  l.download = `${TRIP.id}${g ? "-" + g.key : ""}.csv`; l.click();
+}
+document.getElementById("download").addEventListener("click", () => downloadCsv(null));
+
+// =====================================================================
+// Map (Leaflet) — DS Map/Control, Map/Legend, Map/Popover
+// =====================================================================
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const bandOf = v => v >= 70 ? "a" : v >= 50 ? "c" : "f";
+const BAND_NAME = { a: "Green", c: "Yellow", f: "Red" };
+const map = L.map("map", { zoomControl: false, attributionControl: true, worldCopyJump: true }); window.map = map;
+const BASE = {
+  light: L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}", { maxZoom: 18, attribution: "Tiles © Esri — Esri, HERE, Garmin, USGS, OpenStreetMap contributors" }),
+  sat: L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", { maxZoom: 18, attribution: "Imagery © Esri" })
+};
+BASE.light.addTo(map);
+const airSamples = SAMPLES.filter((s, i) => s.air && i % 2 === 0);
+const pathLine = L.polyline(airSamples.map(s => s.pos), { color: "#3b6eed", weight: 2, opacity: .25 }).addTo(map);
+const pointsLayer = L.layerGroup().addTo(map);
+const markers = airSamples.map(s => {
+  const b = bandOf(s.totalQoe);
+  const m = L.circleMarker(s.pos, { radius: 5, weight: 1.5, color: "#ffffff", fillColor: css(`--chart-status-${b}`), fillOpacity: 1, bubblingMouseEvents: false });
+  m._s = s; m._b = b;
+  m.on("mouseover", () => { if (!pinned) showPop(s); m.setStyle({ radius: 8 }); });
+  m.on("mouseout", () => { if (!pinned) hidePop(); m.setStyle({ radius: 5 }); });
+  m.on("click", () => { pinned = true; showPop(s); });
+  return m;
+});
+// Origin + aircraft markers
+const homeSvg = `<svg viewBox="0 0 28 36"><path d="M14 0C6.3 0 0 6.2 0 13.9 0 24.3 14 36 14 36s14-11.7 14-22.1C28 6.2 21.7 0 14 0z" fill="#323c46"/><circle cx="14" cy="13.5" r="9" fill="#fff"/><path d="M14 8.2l-5 4v6.3h3.4v-3.8h3.2v3.8H19v-6.3z" fill="#323c46"/></svg>`;
+L.marker(SAMPLES[0].pos, { icon: L.divIcon({ className: "mk-origin", html: homeSvg, iconSize: [28, 36], iconAnchor: [14, 34] }), keyboard: false, title: "Origin · DFW" }).addTo(map);
+const last = airSamples.at(-1).pos, prev = airSamples.at(-4).pos;
+const bearing = Math.atan2((last[1] - prev[1]) * Math.cos(last[0] * Math.PI / 180), last[0] - prev[0]) * 180 / Math.PI;
+L.marker(last, { icon: L.divIcon({ className: "mk-plane", html: `<img src="assets/qubo/aviation-flight.svg" style="transform:rotate(${bearing}deg)" alt="">`, iconSize: [32, 32], iconAnchor: [16, 16] }), keyboard: false, title: "Arrival · LGA", zIndexOffset: 1000 }).addTo(map);
+const focusRing = L.circleMarker([0, 0], { radius: 10, weight: 2, color: "#3b6eed", fill: false, interactive: false });
+const fitPath = () => map.fitBounds(pathLine.getBounds(), { paddingTopLeft: [64, 56], paddingBottomRight: [120, 64] });
+fitPath();
+let mapSized = false;
+new ResizeObserver(() => {
+  const el = document.getElementById("map"); if (!el.clientWidth) return;
+  map.invalidateSize(); if (!mapSized) { mapSized = true; fitPath(); } placePop();
+}).observe(document.getElementById("map"));
+requestAnimationFrame(() => { map.invalidateSize(); fitPath(); });
+
+function applyFilters() {
+  const st = filterValues("Status");
+  const allow = st.length ? new Set(st) : null;
+  pointsLayer.clearLayers();
+  markers.forEach(m => { if (!allow || allow.has(BAND_NAME[m._b])) pointsLayer.addLayer(m); });
+}
+
+// Map/Popover
+const pop = document.getElementById("map-pop"), popBody = document.getElementById("map-pop-body");
+let pinned = false, popSample = null;
+const cls = v => ({ a: "pos", c: "warn", f: "neg" })[bandOf(v)];
+function showPop(s) {
+  popSample = s;
+  const [lat, lng] = s.pos;
+  popBody.innerHTML = `<div class="ph">${TRIP.tail} / ${TRIP.reg}</div><div class="pt">${fmtDT(new Date(s.ts))}</div>
+    <div class="pr"><span>Availability:</span><b>${fmt(s.avail)} %</b></div>
+    <div class="pr"><span>Total QoE:</span><b class="${cls(s.totalQoe)}">${fmt(s.totalQoe)}</b></div>
+    <div class="pr"><span>Web QoE:</span><b class="${cls(s.webQoe)}">${fmt(s.webQoe)}</b></div>
+    <div class="sec">Location Details</div>
+    <div class="pr"><span>Latitude:</span><b>${Math.abs(lat).toFixed(4)} ${lat >= 0 ? "N" : "S"}</b></div>
+    <div class="pr"><span>Longitude:</span><b>${Math.abs(lng).toFixed(4)} ${lng >= 0 ? "E" : "W"}</b></div>
+    <div class="pr"><span>Altitude:</span><b>${s.alt.toLocaleString("en-US")} ft</b></div>`;
+  pop.classList.toggle("pinned", pinned);
+  pop.style.display = "block";
+  placePop();
+}
+function placePop() {
+  if (!popSample || pop.style.display === "none") return;
+  const p = map.latLngToContainerPoint(popSample.pos), W = map.getSize(), w = pop.offsetWidth, h = pop.offsetHeight;
+  let x = p.x - w / 2, y = p.y - h - 16;
+  if (y < 8) y = p.y + 16;
+  pop.style.left = clamp(x, 8, W.x - w - 8) + "px"; pop.style.top = clamp(y, 8, W.y - h - 8) + "px";
+}
+function hidePop() { pop.style.display = "none"; popSample = null; }
+function unpinPop() { pinned = false; hidePop(); }
+document.getElementById("map-pop-close").addEventListener("click", unpinPop);
+map.on("click", unpinPop);
+map.on("move zoom", placePop);
+
+// Chart ↔ map: hovering a chart time highlights the aircraft position
+function focusMap(ts) {
+  if (ts == null) { focusRing.remove(); return; }
+  const s = SAMPLES[clamp(Math.round((ts - SAMPLES[0].ts) / MIN), 0, SAMPLES.length - 1)];
+  if (!s.air) { focusRing.remove(); return; }
+  focusRing.setLatLng(s.pos).addTo(map);
+}
+
+// Map/Control
+document.getElementById("zoom-in").addEventListener("click", () => map.zoomIn());
+document.getElementById("zoom-out").addEventListener("click", () => map.zoomOut());
+document.getElementById("recenter").addEventListener("click", fitPath);
+document.getElementById("layers").addEventListener("click", e => {
+  const sat = e.currentTarget.getAttribute("aria-pressed") !== "true";
+  e.currentTarget.setAttribute("aria-pressed", String(sat));
+  map.removeLayer(sat ? BASE.light : BASE.sat); (sat ? BASE.sat : BASE.light).addTo(map); BASE[sat ? "sat" : "light"].bringToBack();
+});
+const syncZoomBtns = () => { document.getElementById("zoom-in").disabled = map.getZoom() >= map.getMaxZoom(); document.getElementById("zoom-out").disabled = map.getZoom() <= map.getMinZoom(); };
+map.on("zoomend", syncZoomBtns);
+document.getElementById("map-full").addEventListener("click", () => { const c = document.getElementById("map-card"); document.fullscreenElement ? document.exitFullscreen() : c.requestFullscreen(); });
+document.addEventListener("fullscreenchange", () => setTimeout(resizeAll, 50));
+
+// =====================================================================
+// Trip metrics side panel — one result set per probe / satellite
+// =====================================================================
+// rule: "hi" = higher is better, "lo" = lower is better; [green, red] thresholds. No rule = no badge.
+const TRIP_METRICS = [
+  ["Active Intervals", 6], ["Altitude (ft)", 4400, null, 0], ["Availability (%)", 80, ["hi", 95, 70]], ["Basic Plan Users", null],
+  ["Bytes Received (kb)", 824.3], ["DNS Time (ms)", 118.7, ["lo", 60, 100]], ["Down Jitter (ms)", 10.8], ["Down Packet Loss (%)", 20.7, ["lo", 1, 5]],
+  ["Down Queue Depth", 20.9], ["Effective rate (kbps)", 662], ["EQOE Client", "1.1.53.1105"], ["Flagged Intervals", 1], ["Flight Reporting (%)", 100],
+  ["Flight score", 83.33, ["hi", 90, 60], 2], ["Free Plan Users", null], ["Good Intervals", 5], ["IoS Visibility (%)", 0, ["hi", 90, 50]],
+  ["Jitter (ms)", 15, ["lo", 10, 30]], ["Latency (ms)", 631.5], ["Latency Flags", 0], ["No Plan Users", null], ["Packet Loss (%)", 20.7, ["lo", 1, 5]],
+  ["Packet Loss Flags", 1], ["Premium Plan Users", null], ["QoE Flags", 1], ["Queue Depth (ms)", 26.7], ["Receive rate (kbps)", 60.4], ["Received Intervals", 5],
+  ["RX Modem (Mbps)", null], ["RX Server (Mbps)", null], ["Streaming QoE", 0, ["hi", 70, 30]], ["TCP Time (ms)", 1.2], ["Time To First Byte (ms)", 641.5, ["lo", 300, 500]],
+  ["Timeouts (ms)", null], ["TLS Time (ms)", 646.1, ["lo", 300, 500]], ["Total QoE", 67.5], ["Total Time (ms)", 1421.2, ["lo", 800, 1200]], ["Total Users", null],
+  ["Trip Grade", "B", "grade"], ["TX Modem (Mbps)", null], ["TX Server (Mbps)", null], ["Up Jitter (ms)", 4.8], ["Up Packet Loss (%)", 20, ["lo", 1, 5]],
+  ["Up Queue Depth", 5.7], ["Web QoE", 68.7], ["Weighted Flight Score", 83.33, ["hi", 90, 60], 2], ["Weighted Trip Grade", "B", "grade"]
+];
+// Probe / satellite sources. GEO (Docker) matches the attached reference; GEO (iOS) is a seeded variation.
+const SOURCES = [{ key: "geo-docker", label: "GEO (Docker)", seed: 0 }, { key: "geo-ios", label: "GEO (iOS)", seed: 11 }];
+const GRADES = ["A", "B", "C", "D", "F"];
+function sourceValues(src) {
+  if (!src.seed) return TRIP_METRICS.map(m => m[1]);
+  const r = rng(src.seed);
+  return TRIP_METRICS.map(([name, v]) => {
+    if (v == null || typeof v === "string") return name.includes("Grade") ? GRADES[Math.floor(r() * GRADES.length)] : v;
+    if (/Intervals|Flags|Users/.test(name)) return Math.max(0, Math.round(v + (r() - .5) * 3));
+    if (name.startsWith("Altitude") || name.startsWith("Flight Reporting")) return v;
+    let k = .6 + r() * .8;
+    let x = v * k;
+    if (/\(%\)|QoE|score/i.test(name)) x = Math.min(100, x);
+    return Math.round(x * 100) / 100;
+  });
+}
+const toneOf = (rule, v) => {
+  if (rule === "grade") return `grade grade-${String(v).toLowerCase()}`;
+  if (!Array.isArray(rule) || typeof v !== "number") return null;
+  const [dir, g, b] = rule;
+  return dir === "hi" ? (v >= g ? "green" : v < b ? "red" : "yellow") : (v <= g ? "green" : v > b ? "red" : "yellow");
+};
+const sp = { source: SOURCES[0].key, dir: "asc" };
+const spTabs = document.getElementById("sp-tablist"), spBody = document.querySelector("#sp-table tbody");
+spTabs.innerHTML = SOURCES.map((s, i) => `<button class="tab" role="tab" data-key="${s.key}" aria-selected="${i === 0}" tabindex="${i === 0 ? 0 : -1}" aria-controls="sp-table">${s.label}</button>`).join("");
+function renderSidePanel() {
+  const src = SOURCES.find(s => s.key === sp.source), vals = sourceValues(src);
+  document.getElementById("sp-title").textContent = TRIP.id;
+  document.getElementById("sp-desc").textContent = TRIP.route;
+  let rows = TRIP_METRICS.map((m, i) => ({ name: m[0], v: vals[i], rule: m[2], dp: m[3] ?? 1 }));
+  rows.sort((a, b) => a.name.localeCompare(b.name, "en", { sensitivity: "base" }) * (sp.dir === "asc" ? 1 : -1));
+  spBody.innerHTML = rows.map(r => {
+    const text = r.v == null ? '<span class="dash">-</span>' : typeof r.v === "number" ? (r.dp === 0 ? String(Math.round(r.v)) : fmt(r.v, r.dp)) : r.v;
+    const tone = r.v == null ? null : toneOf(r.rule, r.v);
+    return `<tr><td>${r.name}</td><td>${tone ? `<span class="badge ${tone}">${text}</span>` : text}</td></tr>`;
+  }).join("");
+  const btn = document.getElementById("sp-sort");
+  btn.dataset.dir = sp.dir;
+  btn.querySelector("img").src = `assets/qubo/sort-${sp.dir === "asc" ? "ascending" : "descending"}.svg`;
+  btn.closest("th").setAttribute("aria-sort", sp.dir === "asc" ? "ascending" : "descending");
+}
+spTabs.addEventListener("click", e => {
+  const b = e.target.closest(".tab"); if (!b) return;
+  sp.source = b.dataset.key;
+  spTabs.querySelectorAll(".tab").forEach(t => { t.setAttribute("aria-selected", String(t === b)); t.tabIndex = t === b ? 0 : -1; });
+  renderSidePanel();
+});
+spTabs.addEventListener("keydown", e => {
+  const tabs = [...spTabs.querySelectorAll(".tab")], i = tabs.indexOf(document.activeElement);
+  if (i < 0 || !["ArrowRight", "ArrowLeft"].includes(e.key)) return;
+  const n = tabs[(i + (e.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length]; n.focus(); n.click();
+});
+document.getElementById("sp-sort").addEventListener("click", () => { sp.dir = sp.dir === "asc" ? "desc" : "asc"; renderSidePanel(); });
+const panel = document.getElementById("side-panel");
+let spReturn = null;
+function openPanel() {
+  spReturn = document.activeElement; renderSidePanel();
+  document.body.classList.add("sp-open"); panel.setAttribute("aria-hidden", "false");
+  setTimeout(() => document.getElementById("sp-close").focus(), 50);
+}
+function closePanel() {
+  if (!document.body.classList.contains("sp-open")) return;
+  document.body.classList.remove("sp-open"); panel.setAttribute("aria-hidden", "true");
+  if (spReturn) spReturn.focus();
+}
+document.getElementById("open-metrics").addEventListener("click", openPanel);
+document.getElementById("sp-close").addEventListener("click", closePanel);
+document.getElementById("sp-scrim").addEventListener("click", closePanel);
+document.addEventListener("keydown", e => { if (e.key === "Escape") closePanel(); });
+
+// =====================================================================
+// Boot
+// =====================================================================
+document.querySelectorAll(".filter").forEach(w => w._sync());
+renderMetricsList();
+renderStrip();
+renderCharts();
+syncZoomBtns();
+</script>
+</body>
+</html>
